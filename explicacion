@@ -2,7 +2,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, when, avg, count, isnan
 from pyspark.sql.types import IntegerType
 
- Inicializamos Spark
+# Inicializamos Spark
 spark = SparkSession.builder.appName('Tarea3Bigdata_Batch').getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
 
@@ -10,19 +10,19 @@ spark.sparkContext.setLogLevel("WARN")
 file_path = 'hdfs://localhost:9000/Tarea3Bigdata/Estudiantes.csv'
 output_path = 'hdfs://localhost:9000/Tarea3Bigdata/resultados_batch'
 
-# Lectura del CSV
+# Lectura del csv
 df = spark.read.format('csv').option('header', 'true').option('inferSchema', 't>
 print(" Archivo cargado correctamente.")
 
-# Mostrar esquema y primeras filas
+# Mostrar base de datos
 df.printSchema()
 df.show(20)
 
-# Renombrar columnas (más cortas y sin espacios)
+# Renombrar columnas 
 df = df.withColumnRenamed("Nivel educativo de los padres", "NivelPadres") \
        .withColumnRenamed("Examen de preparacion", "ExamenPreparacion")
 
-# --- LIMPIEZA DE DATOS ---
+# LIMPIEZA DE DATOS
 # Contar nulos por columna
 print(" Conteo de valores nulos:")
 df.select([count(when(col(c).isNull() | (col(c) == "") | isnan(col(c)), c)).ali>
@@ -34,9 +34,9 @@ for colname in ["Matematicas", "Lectura", "Escritura"]:
 # Eliminar filas con valores nulos en las columnas principales
 df_clean = df.dropna(subset=["Matematicas", "Lectura", "Escritura"])
 
-print("Filas antes:", df.count(), " | Filas después de limpieza:", df_clean.cou>
+print("Filas antes:", df.count(), " | Filas después de limpieza:", df_clean.count>
 
-# ANÁLISIS EXPLORATORIO (EDA)
+# ANÁLISIS EXPLORATORIO
 print(" Estadísticas descriptivas:")
 df_clean.select("Matematicas", "Lectura", "Escritura").describe().show()
 
@@ -59,7 +59,7 @@ df_clean.groupBy("ExamenPreparacion").agg(
 
 ).show()
 
-# --- GUARDAR RESULTADOS ---
+# GUARDAR RESULTADOS
 # Guardar datos limpios en formato Parquet (eficiente)
 print("Guardando resultados limpios en HDFS (formato Parquet)...")
 df_clean.write.mode("overwrite").parquet(output_path + "/estudiantes_limpio")
@@ -97,16 +97,11 @@ with open(csv_file, 'r', encoding='utf-8') as file:
     reader = csv.DictReader(file)
     for row in reader:
         producer.send('estudiantes_tiempo_real', row)
-        print(f"📤 Enviado: {row}")
+        print(f" Enviado: {row}")
         time.sleep(1)  # simula flujo de datos cada segundo
 
 producer.flush()
 print("Finalizado el envío de datos.")
-
-
-
-
-
 
 
 from pyspark.sql import SparkSession
@@ -154,9 +149,8 @@ promedios_genero = df_parsed.groupBy("Genero").agg(
 
 # Mostrar resultados en consola en tiempo real
 consulta = promedios_genero.writeStream \
-    .outputMode("complete") \
-    .format("console") \
-    .option("truncate", False) \
+    .outputMode("completo") \
+    .format("consola") \
     .start()
 
 consulta.awaitTermination()
