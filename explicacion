@@ -1,0 +1,162 @@
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, when, avg, count, isnan
+from pyspark.sql.types import IntegerType
+
+ Inicializamos Spark
+spark = SparkSession.builder.appName('Tarea3Bigdata_Batch').getOrCreate()
+spark.sparkContext.setLogLevel("WARN")
+
+# Ruta del archivo en HDFS
+file_path = 'hdfs://localhost:9000/Tarea3Bigdata/Estudiantes.csv'
+output_path = 'hdfs://localhost:9000/Tarea3Bigdata/resultados_batch'
+
+# Lectura del CSV
+df = spark.read.format('csv').option('header', 'true').option('inferSchema', 't>
+print(" Archivo cargado correctamente.")
+
+# Mostrar esquema y primeras filas
+df.printSchema()
+df.show(20)
+
+# Renombrar columnas (más cortas y sin espacios)
+df = df.withColumnRenamed("Nivel educativo de los padres", "NivelPadres") \
+       .withColumnRenamed("Examen de preparacion", "ExamenPreparacion")
+
+# --- LIMPIEZA DE DATOS ---
+# Contar nulos por columna
+print(" Conteo de valores nulos:")
+df.select([count(when(col(c).isNull() | (col(c) == "") | isnan(col(c)), c)).ali>
+
+# Convertir columnas de puntaje a tipo entero
+for colname in ["Matematicas", "Lectura", "Escritura"]:
+    df = df.withColumn(colname, col(colname).cast(IntegerType()))
+
+# Eliminar filas con valores nulos en las columnas principales
+df_clean = df.dropna(subset=["Matematicas", "Lectura", "Escritura"])
+
+print("Filas antes:", df.count(), " | Filas después de limpieza:", df_clean.cou>
+
+# ANÁLISIS EXPLORATORIO (EDA)
+print(" Estadísticas descriptivas:")
+df_clean.select("Matematicas", "Lectura", "Escritura").describe().show()
+
+# Promedios por género
+print(" Promedio de puntajes por Género:")
+df_clean.groupBy("Genero").agg(
+    avg("Matematicas").alias("Promedio_Matematicas"),
+    avg("Lectura").alias("Promedio_Lectura"),
+    avg("Escritura").alias("Promedio_Escritura"),
+    count("*").alias("Cantidad")
+).show()
+
+# Promedios según preparación para el examen
+print("Promedio de puntajes por Examen de Preparación:")
+df_clean.groupBy("ExamenPreparacion").agg(
+    avg("Matematicas").alias("Promedio_Matematicas"),
+    avg("Lectura").alias("Promedio_Lectura"),
+    avg("Escritura").alias("Promedio_Escritura"),
+    count("*").alias("Cantidad")
+
+).show()
+
+# --- GUARDAR RESULTADOS ---
+# Guardar datos limpios en formato Parquet (eficiente)
+print("Guardando resultados limpios en HDFS (formato Parquet)...")
+df_clean.write.mode("overwrite").parquet(output_path + "/estudiantes_limpio")
+
+# Guardar resumen en CSV
+print("Guardando resumen de promedios en CSV...")
+resumen = df_clean.groupBy("Genero", "ExamenPreparacion").agg(
+    avg("Matematicas").alias("Promedio_Matematicas"),
+    avg("Lectura").alias("Promedio_Lectura"),
+    avg("Escritura").alias("Promedio_Escritura"),
+    count("*").alias("Cantidad")
+)
+resumen.coalesce(1).write.mode("overwrite").option("header", "true").csv(output>
+
+print("Proceso completado. Resultados almacenados en:", output_path)
+
+ Detener la sesión
+spark.stop()
+
+
+
+from kafka import KafkaProducer
+import time, csv, json
+
+# Configurar el productor Kafka
+producer = KafkaProducer(
+    bootstrap_servers=['localhost:9092'],
+    value_serializer=lambda v: json.dumps(v).encode('utf-8')
+)
+
+# Ruta del archivo CSV original
+csv_file = '/home/hadoop/Estudiantes.csv'  # ajusta si está en otra ruta
+
+with open(csv_file, 'r', encoding='utf-8') as file:
+    reader = csv.DictReader(file)
+    for row in reader:
+        producer.send('estudiantes_tiempo_real', row)
+        print(f"📤 Enviado: {row}")
+        time.sleep(1)  # simula flujo de datos cada segundo
+
+producer.flush()
+print("Finalizado el envío de datos.")
+
+
+
+
+
+
+
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import from_json, col, avg, count
+from pyspark.sql.types import StructType, StringType, IntegerType
+
+# Crear sesión Spark con soporte para Kafka
+spark = SparkSession.builder \
+    .appName("Tarea3Bigdata_Streaming") \
+    .getOrCreate()
+
+spark.sparkContext.setLogLevel("WARN")
+
+# Esquema del dataset
+schema = StructType() \
+    .add("Genero", StringType()) \
+    .add("Etnia", StringType()) \
+    .add("Nivel educativo de los padres", StringType()) \
+    .add("Examen de preparacion", StringType()) \
+    .add("Matematicas", IntegerType()) \
+    .add("Lectura", IntegerType()) \
+    .add("Escritura", IntegerType())
+
+
+# Leer desde Kafka
+df_raw = spark.readStream \
+    .format("kafka") \
+    .option("kafka.bootstrap.servers", "localhost:9092") \
+    .option("subscribe", "estudiantes_tiempo_real") \
+    .load()
+
+# Convertir el valor (JSON) en columnas
+df_parsed = df_raw.selectExpr("CAST(value AS STRING)") \
+    .select(from_json(col("value"), schema).alias("data")) \
+    .select("data.*")
+
+# Cálculo en tiempo real: promedio por género
+promedios_genero = df_parsed.groupBy("Genero").agg(
+    avg("Matematicas").alias("avg_Matematicas"),
+    avg("Lectura").alias("avg_Lectura"),
+    avg("Escritura").alias("avg_Escritura"),
+    count("*").alias("n")
+
+)
+
+# Mostrar resultados en consola en tiempo real
+consulta = promedios_genero.writeStream \
+    .outputMode("complete") \
+    .format("console") \
+    .option("truncate", False) \
+    .start()
+
+consulta.awaitTermination()
