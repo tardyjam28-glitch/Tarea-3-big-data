@@ -61,11 +61,11 @@ df_clean.groupBy("ExamenPreparacion").agg(
 
 # GUARDAR RESULTADOS
 # Guardar datos limpios en formato Parquet (eficiente)
-print("Guardando resultados limpios en HDFS (formato Parquet)...")
+print("Guardando resultados limpios en HDFS ")
 df_clean.write.mode("overwrite").parquet(output_path + "/estudiantes_limpio")
 
 # Guardar resumen en CSV
-print("Guardando resumen de promedios en CSV...")
+print("Guardando resumen de promedios en CSV")
 resumen = df_clean.groupBy("Genero", "ExamenPreparacion").agg(
     avg("Matematicas").alias("Promedio_Matematicas"),
     avg("Lectura").alias("Promedio_Lectura"),
@@ -76,7 +76,7 @@ resumen.coalesce(1).write.mode("overwrite").option("header", "true").csv(output>
 
 print("Proceso completado. Resultados almacenados en:", output_path)
 
- Detener la sesión
+#Detener la sesión
 spark.stop()
 
 
